@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { prisma } from "@/src/lib/prisma";
 import { requireAuth } from "@/src/lib/require-auth";
+import { invalidateDashboardCache } from "@/src/lib/dashboard-cache";
 
 const updateIncomeSchema = z.object({
   amount: z
@@ -18,6 +19,14 @@ const updateIncomeSchema = z.object({
     .max(500, "Note must be less than 500 characters")
     .optional(),
 });
+
+async function safelyInvalidateDashboardCache(userId: string) {
+  try {
+    await invalidateDashboardCache(userId);
+  } catch (error) {
+    console.error("Dashboard cache invalidation error:", error);
+  }
+}
 
 // PATCH - Update Income
 export async function PATCH(
@@ -84,6 +93,8 @@ export async function PATCH(
       },
     });
 
+    await safelyInvalidateDashboardCache(userId);
+
     return NextResponse.json({
       success: true,
       message: "Income updated successfully",
@@ -144,6 +155,8 @@ export async function DELETE(
         id,
       },
     });
+
+    await safelyInvalidateDashboardCache(userId);
 
     return NextResponse.json({
       success: true,

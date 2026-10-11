@@ -92,17 +92,18 @@ export async function GET(request: Request) {
         ? `range:${result.data.from}:${result.data.to}`
         : `month:${result.data.month ?? new Date().toISOString().slice(0, 7)}`;
 
-    const cacheKey = `dashboard:${userId}:${cachePeriod}`;
+  
+        
+const version =
+  (await redis.get<number>(
+    `dashboard:version:${userId}`
+  )) ?? 0;
 
-    const cachedDashboard = await redis.get(cacheKey);
+const cacheKey =
+  `dashboard:${userId}:v${version}:${cachePeriod}`;
 
-    if (cachedDashboard) {
-      return NextResponse.json(cachedDashboard, {
-        headers: {
-          "X-Cache": "HIT",
-        },
-      });
-    }
+const cachedDashboard = await redis.get(cacheKey);
+
 
 
     // --------------------------------

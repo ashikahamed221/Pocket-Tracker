@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { prisma } from "@/src/lib/prisma";
 import { requireAuth } from "@/src/lib/require-auth";
+import { invalidateDashboardCache } from "@/src/lib/dashboard-cache";
 
 const createExpenseSchema = z.object({
   amount: z.number().positive("Amount must be greater than 0"),
@@ -18,26 +19,28 @@ const createExpenseSchema = z.object({
     .optional(),
 });
 
+// Helper: invalidate dashboard cache safely
+async function safelyInvalidateDashboardCache(userId: string) {
+  try {
+    await invalidateDashboardCache(userId);
+  } catch (error) {
+    console.error("Dashboard cache invalidation error:", error);
+  }
+}
+
 // POST - Create Expense
 export async function POST(request: Request) {
   try {
-    // 1. Authenticate user
     const userId = await requireAuth();
 
     if (!userId) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Unauthorized",
-        },
+        { success: false, message: "Unauthorized" },
         { status: 401 }
       );
     }
 
-    // 2. Read request body
     const body = await request.json();
-
-    // 3. Validate input
     const result = createExpenseSchema.safeParse(body);
 
     if (!result.success) {
@@ -53,7 +56,6 @@ export async function POST(request: Request) {
 
     const { amount, categoryId, date, note } = result.data;
 
-    // 4. Check category ownership
     const category = await prisma.category.findFirst({
       where: {
         id: categoryId,
@@ -63,15 +65,11 @@ export async function POST(request: Request) {
 
     if (!category) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Category not found",
-        },
+        { success: false, message: "Category not found" },
         { status: 404 }
       );
     }
 
-    // 5. Create expense
     const expense = await prisma.expense.create({
       data: {
         userId,
@@ -85,7 +83,9 @@ export async function POST(request: Request) {
       },
     });
 
-    // 6. Return created expense
+    // Invalidate cache only after successful creation
+    await safelyInvalidateDashboardCache(userId);
+
     return NextResponse.json(
       {
         success: true,
@@ -98,10 +98,7 @@ export async function POST(request: Request) {
     console.error("Create expense error:", error);
 
     return NextResponse.json(
-      {
-        success: false,
-        message: "Something went wrong",
-      },
+      { success: false, message: "Something went wrong" },
       { status: 500 }
     );
   }
@@ -110,27 +107,21 @@ export async function POST(request: Request) {
 // GET - Get Expenses
 export async function GET(request: Request) {
   try {
-    // 1. Authenticate user
     const userId = await requireAuth();
 
     if (!userId) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Unauthorized",
-        },
+        { success: false, message: "Unauthorized" },
         { status: 401 }
       );
     }
 
-    // 2. Read query parameters
     const { searchParams } = new URL(request.url);
 
     const categoryId = searchParams.get("categoryId");
     const from = searchParams.get("from");
     const to = searchParams.get("to");
 
-    // 3. Check category ownership
     if (categoryId) {
       const category = await prisma.category.findFirst({
         where: {
@@ -141,16 +132,12 @@ export async function GET(request: Request) {
 
       if (!category) {
         return NextResponse.json(
-          {
-            success: false,
-            message: "Category not found",
-          },
+          { success: false, message: "Category not found" },
           { status: 404 }
         );
       }
     }
 
-    // 4. Validate dates
     let fromDate: Date | undefined;
     let toDate: Date | undefined;
 
@@ -159,10 +146,7 @@ export async function GET(request: Request) {
 
       if (Number.isNaN(parsedFromDate.getTime())) {
         return NextResponse.json(
-          {
-            success: false,
-            message: "Invalid 'from' date.",
-          },
+          { success: false, message: "Invalid 'from' date." },
           { status: 400 }
         );
       }
@@ -175,10 +159,7 @@ export async function GET(request: Request) {
 
       if (Number.isNaN(parsedToDate.getTime())) {
         return NextResponse.json(
-          {
-            success: false,
-            message: "Invalid 'to' date.",
-          },
+          { success: false, message: "Invalid 'to' date." },
           { status: 400 }
         );
       }
@@ -186,7 +167,6 @@ export async function GET(request: Request) {
       toDate = parsedToDate;
     }
 
-    // 5. Validate date range
     if (fromDate && toDate && fromDate > toDate) {
       return NextResponse.json(
         {
@@ -197,16 +177,9 @@ export async function GET(request: Request) {
       );
     }
 
-    // 6. Build filters
     const where = {
       userId,
-
-      ...(categoryId
-        ? {
-            categoryId,
-          }
-        : {}),
-
+      ...(categoryId ? { categoryId } : {}),
       ...(fromDate || toDate
         ? {
             date: {
@@ -217,7 +190,6 @@ export async function GET(request: Request) {
         : {}),
     };
 
-    // 7. Get expenses
     const expenses = await prisma.expense.findMany({
       where,
       include: {
@@ -228,7 +200,6 @@ export async function GET(request: Request) {
       },
     });
 
-    // 8. Return expenses
     return NextResponse.json({
       success: true,
       count: expenses.length,
@@ -238,40 +209,33 @@ export async function GET(request: Request) {
     console.error("Get expenses error:", error);
 
     return NextResponse.json(
-      {
-        success: false,
-        message: "Something went wrong",
-      },
+      { success: false, message: "Something went wrong" },
       { status: 500 }
     );
   }
 }
 
-
 // DELETE - Delete All Expenses
 export async function DELETE() {
   try {
-    // 1. Authenticate user
     const userId = await requireAuth();
 
     if (!userId) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Unauthorized",
-        },
+        { success: false, message: "Unauthorized" },
         { status: 401 }
       );
     }
 
-    // 2. Delete only the logged-in user's expenses
     const result = await prisma.expense.deleteMany({
       where: {
         userId,
       },
     });
 
-    // 3. Return the result
+    // Invalidate cache after successful deletion
+    await safelyInvalidateDashboardCache(userId);
+
     return NextResponse.json({
       success: true,
       message: "All expenses deleted successfully",
@@ -281,10 +245,7 @@ export async function DELETE() {
     console.error("Delete all expenses error:", error);
 
     return NextResponse.json(
-      {
-        success: false,
-        message: "Something went wrong",
-      },
+      { success: false, message: "Something went wrong" },
       { status: 500 }
     );
   }
