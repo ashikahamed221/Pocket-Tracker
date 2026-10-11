@@ -31,7 +31,7 @@ export default function HomePage() {
     return (
         <main className="min-h-screen bg-[#F8F7F2] text-black">
             {/* Navbar */}
-            <header className="border-b border-[#E3DFD5] bg-[#F8F7F2]/95">
+            <header className="border-[#E3DFD5] bg-[#F8F7F2]/95">
                 <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-6 lg:px-8">
                     {/* Logo */}
                     <Link
