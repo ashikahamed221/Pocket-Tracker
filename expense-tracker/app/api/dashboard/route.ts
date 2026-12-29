@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@/src/generated/prisma/client";
 
 import { prisma } from "@/src/lib/prisma";
 import { requireAuth } from "@/src/lib/require-auth";
@@ -100,10 +101,17 @@ const version =
   )) ?? 0;
 
 const cacheKey =
-  `dashboard:${userId}:v${version}:${cachePeriod}`;
+  `dashboard:v2:${userId}:v${version}:${cachePeriod}`;
 
 const cachedDashboard = await redis.get(cacheKey);
 
+if (cachedDashboard) {
+  return NextResponse.json(cachedDashboard, {
+    headers: {
+      "X-Cache": "HIT",
+    },
+  });
+}
 
 
     // --------------------------------
@@ -177,45 +185,66 @@ const cachedDashboard = await redis.get(cacheKey);
     // 6. Monthly Income
     // --------------------------------
 
-    const monthlyIncome = await prisma.income.aggregate({
-      where: {
-        userId,
-        date: {
-          gte: startDate,
-          lt: endDate,
-        },
-      },
-      _sum: {
-        amount: true,
-      },
-    });
+    const [monthlyIncome, monthlyExpenses, monthlySavings] =
+      await Promise.all([
+        prisma.income.aggregate({
+          where: {
+            userId,
+            date: {
+              gte: startDate,
+              lt: endDate,
+            },
+          },
+          _sum: {
+            amount: true,
+          },
+        }),
 
-    // --------------------------------
-    // 7. Monthly Expenses
-    // --------------------------------
+        prisma.expense.aggregate({
+          where: {
+            userId,
+            date: {
+              gte: startDate,
+              lt: endDate,
+            },
+          },
+          _sum: {
+            amount: true,
+          },
+        }),
 
-    const monthlyExpenses = await prisma.expense.aggregate({
-      where: {
-        userId,
-        date: {
-          gte: startDate,
-          lt: endDate,
-        },
-      },
-      _sum: {
-        amount: true,
-      },
-    });
+        prisma.savingContribution.aggregate({
+          where: {
+            goal: {
+              is: {
+                userId,
+              },
+            },
+            contributionDate: {
+              gte: startDate,
+              lt: endDate,
+            },
+          },
+          _sum: {
+            amount: true,
+          },
+        }),
+      ]);
 
-    const totalIncome = Number(
-      monthlyIncome._sum.amount ?? 0
-    );
+    const incomeAmount =
+      monthlyIncome._sum.amount ?? new Prisma.Decimal(0);
+    const expenseAmount =
+      monthlyExpenses._sum.amount ?? new Prisma.Decimal(0);
+    const savingsAmount =
+      monthlySavings._sum.amount ?? new Prisma.Decimal(0);
+    const availableBalance = incomeAmount
+      .minus(expenseAmount)
+      .minus(savingsAmount);
 
-    const totalExpenses = Number(
-      monthlyExpenses._sum.amount ?? 0
-    );
-
-    const totalSavings = totalIncome - totalExpenses;
+    const totalIncome = Number(incomeAmount);
+    const totalExpenses = Number(expenseAmount);
+    const totalSavings = Number(savingsAmount);
+    const totalAvailableBalance = Number(availableBalance);
 
     // --------------------------------
     // 8. Today's data
@@ -240,119 +269,165 @@ const cachedDashboard = await redis.get(cacheKey);
         )
       );
 
-      const todayIncome = await prisma.income.aggregate({
-        where: {
-          userId,
-          date: {
-            gte: startOfToday,
-            lt: startOfTomorrow,
-          },
-        },
-        _sum: {
-          amount: true,
-        },
-      });
+      const [todayIncome, todayExpenses, todaySavings] =
+        await Promise.all([
+          prisma.income.aggregate({
+            where: {
+              userId,
+              date: {
+                gte: startOfToday,
+                lt: startOfTomorrow,
+              },
+            },
+            _sum: {
+              amount: true,
+            },
+          }),
 
-      const todayExpenses = await prisma.expense.aggregate({
-        where: {
-          userId,
-          date: {
-            gte: startOfToday,
-            lt: startOfTomorrow,
-          },
-        },
-        _sum: {
-          amount: true,
-        },
-      });
+          prisma.expense.aggregate({
+            where: {
+              userId,
+              date: {
+                gte: startOfToday,
+                lt: startOfTomorrow,
+              },
+            },
+            _sum: {
+              amount: true,
+            },
+          }),
 
-      const dailyIncome = Number(
-        todayIncome._sum.amount ?? 0
-      );
+          prisma.savingContribution.aggregate({
+            where: {
+              goal: {
+                is: {
+                  userId,
+                },
+              },
+              contributionDate: {
+                gte: startOfToday,
+                lt: startOfTomorrow,
+              },
+            },
+            _sum: {
+              amount: true,
+            },
+          }),
+        ]);
 
-      const dailyExpenses = Number(
-        todayExpenses._sum.amount ?? 0
-      );
-
-      const dailySavings = dailyIncome - dailyExpenses;
+      const dailyIncome =
+        todayIncome._sum.amount ?? new Prisma.Decimal(0);
+      const dailyExpenses =
+        todayExpenses._sum.amount ?? new Prisma.Decimal(0);
+      const dailySavings =
+        todaySavings._sum.amount ?? new Prisma.Decimal(0);
 
       today = {
-        income: dailyIncome,
-        expenses: dailyExpenses,
-        savings: dailySavings,
+        income: Number(dailyIncome),
+        expenses: Number(dailyExpenses),
+        savings: Number(dailySavings),
+        availableBalance: Number(
+          dailyIncome.minus(dailyExpenses).minus(dailySavings)
+        ),
       };
     }
 
     // --------------------------------
-    // 9. Get all income for selected month
+    // 9. Get all financial activity for selected period
     // --------------------------------
 
-    const incomes = await prisma.income.findMany({
-      where: {
-        userId,
-        date: {
-          gte: startDate,
-          lt: endDate,
+    const [incomes, expenses, savings] = await Promise.all([
+      prisma.income.findMany({
+        where: {
+          userId,
+          date: {
+            gte: startDate,
+            lt: endDate,
+          },
         },
-      },
-      select: {
-        amount: true,
-        date: true,
-      },
-      orderBy: {
-        date: "asc",
-      },
-    });
-
-    // --------------------------------
-    // 10. Get all expenses for selected month
-    // --------------------------------
-
-    const expenses = await prisma.expense.findMany({
-      where: {
-        userId,
-        date: {
-          gte: startDate,
-          lt: endDate,
+        select: {
+          amount: true,
+          date: true,
         },
-      },
-      select: {
-        amount: true,
-        date: true,
-      },
-      orderBy: {
-        date: "asc",
-      },
-    });
+        orderBy: {
+          date: "asc",
+        },
+      }),
+      prisma.expense.findMany({
+        where: {
+          userId,
+          date: {
+            gte: startDate,
+            lt: endDate,
+          },
+        },
+        select: {
+          amount: true,
+          date: true,
+        },
+        orderBy: {
+          date: "asc",
+        },
+      }),
+      prisma.savingContribution.findMany({
+        where: {
+          goal: {
+            is: {
+              userId,
+            },
+          },
+          contributionDate: {
+            gte: startDate,
+            lt: endDate,
+          },
+        },
+        select: {
+          amount: true,
+          contributionDate: true,
+        },
+        orderBy: {
+          contributionDate: "asc",
+        },
+      }),
+    ]);
 
     // --------------------------------
     // 11. Create daily income/expense maps
     // --------------------------------
 
-    const dailyIncomeMap = new Map<string, number>();
-    const dailyExpenseMap = new Map<string, number>();
+    const dailyIncomeMap = new Map<string, Prisma.Decimal>();
+    const dailyExpenseMap = new Map<string, Prisma.Decimal>();
+    const dailySavingsMap = new Map<string, Prisma.Decimal>();
 
     for (const income of incomes) {
       const dateKey = income.date.toISOString().slice(0, 10);
 
-      const currentAmount =
-        dailyIncomeMap.get(dateKey) ?? 0;
-
       dailyIncomeMap.set(
         dateKey,
-        currentAmount + Number(income.amount)
+        (dailyIncomeMap.get(dateKey) ?? new Prisma.Decimal(0))
+          .plus(income.amount)
       );
     }
 
     for (const expense of expenses) {
       const dateKey = expense.date.toISOString().slice(0, 10);
 
-      const currentAmount =
-        dailyExpenseMap.get(dateKey) ?? 0;
-
       dailyExpenseMap.set(
         dateKey,
-        currentAmount + Number(expense.amount)
+        (dailyExpenseMap.get(dateKey) ?? new Prisma.Decimal(0))
+          .plus(expense.amount)
+      );
+    }
+
+    for (const saving of savings) {
+      const dateKey = saving.contributionDate
+        .toISOString()
+        .slice(0, 10);
+
+      dailySavingsMap.set(
+        dateKey,
+        (dailySavingsMap.get(dateKey) ?? new Prisma.Decimal(0))
+          .plus(saving.amount)
       );
     }
 
@@ -362,7 +437,7 @@ const cachedDashboard = await redis.get(cacheKey);
 
     const dailySummary = [];
 
-    let runningBalance = 0;
+    let runningBalance = new Prisma.Decimal(0);
 
     const dailyStart = new Date(startDate);
 
@@ -371,22 +446,26 @@ const cachedDashboard = await redis.get(cacheKey);
         .toISOString()
         .slice(0, 10);
 
-      const dailyIncome =
-        dailyIncomeMap.get(dateKey) ?? 0;
+      const dailyIncomeAmount =
+        dailyIncomeMap.get(dateKey) ?? new Prisma.Decimal(0);
 
-      const dailyExpenses =
-        dailyExpenseMap.get(dateKey) ?? 0;
+      const dailyExpenseAmount =
+        dailyExpenseMap.get(dateKey) ?? new Prisma.Decimal(0);
+      const dailySavingsAmount =
+        dailySavingsMap.get(dateKey) ?? new Prisma.Decimal(0);
 
       runningBalance =
-        runningBalance +
-        dailyIncome -
-        dailyExpenses;
+        runningBalance
+          .plus(dailyIncomeAmount)
+          .minus(dailyExpenseAmount)
+          .minus(dailySavingsAmount);
 
       dailySummary.push({
         date: dateKey,
-        income: dailyIncome,
-        expenses: dailyExpenses,
-        savings: runningBalance,
+        income: Number(dailyIncomeAmount),
+        expenses: Number(dailyExpenseAmount),
+        savings: Number(dailySavingsAmount),
+        availableBalance: Number(runningBalance),
       });
 
       dailyStart.setUTCDate(
@@ -428,19 +507,17 @@ const cachedDashboard = await redis.get(cacheKey);
       },
     });
 
-    const last7ExpenseMap = new Map<string, number>();
+    const last7ExpenseMap = new Map<string, Prisma.Decimal>();
 
     for (const expense of last7Expenses) {
       const dateKey = expense.date
         .toISOString()
         .slice(0, 10);
 
-      const currentAmount =
-        last7ExpenseMap.get(dateKey) ?? 0;
-
       last7ExpenseMap.set(
         dateKey,
-        currentAmount + Number(expense.amount)
+        (last7ExpenseMap.get(dateKey) ?? new Prisma.Decimal(0))
+          .plus(expense.amount)
       );
     }
 
@@ -455,7 +532,9 @@ const cachedDashboard = await redis.get(cacheKey);
 
       last7Days.push({
         date: dateKey,
-        expenses: last7ExpenseMap.get(dateKey) ?? 0,
+        expenses: Number(
+          last7ExpenseMap.get(dateKey) ?? new Prisma.Decimal(0)
+        ),
       });
 
       last7DayStart.setUTCDate(
@@ -536,6 +615,7 @@ const dashboardData = {
     income: totalIncome,
     expenses: totalExpenses,
     savings: totalSavings,
+    availableBalance: totalAvailableBalance,
   },
 
   today,

@@ -36,6 +36,11 @@ const navigation = [
         icon: ArrowUpToLine,
     },
     {
+        name: "Savings Goals",
+        href: "/savings-goals",
+        icon: Wallet,
+    },
+    {
         name: "History",
         href: "/history",
         icon: History,

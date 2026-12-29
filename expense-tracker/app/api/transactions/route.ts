@@ -74,8 +74,8 @@ export async function GET(request: Request) {
       Date.UTC(selectedYear, selectedMonth + 1, 1)
     );
 
-    // 5. Fetch income and expenses
-    const [incomes, expenses] = await Promise.all([
+    // 5. Fetch income, expenses, and goal contributions
+    const [incomes, expenses, contributions] = await Promise.all([
       prisma.income.findMany({
         where: {
           userId,
@@ -109,6 +109,31 @@ export async function GET(request: Request) {
           },
         },
       }),
+
+      prisma.savingContribution.findMany({
+        where: {
+          goal: {
+            is: {
+              userId,
+            },
+          },
+          contributionDate: {
+            gte: startOfMonth,
+            lt: startOfNextMonth,
+          },
+        },
+        select: {
+          id: true,
+          amount: true,
+          contributionDate: true,
+          note: true,
+          goal: {
+            select: {
+              name: true,
+            },
+          },
+        },
+      }),
     ]);
 
     // 6. Convert both into one transaction format
@@ -119,6 +144,7 @@ export async function GET(request: Request) {
       date: income.date,
       note: income.note,
       category: null,
+      goal: null,
     }));
 
     const expenseTransactions = expenses.map((expense) => ({
@@ -128,12 +154,24 @@ export async function GET(request: Request) {
       date: expense.date,
       note: expense.note,
       category: expense.category,
+      goal: null,
+    }));
+
+    const savingTransactions = contributions.map((contribution) => ({
+      id: contribution.id,
+      type: "SAVINGS" as const,
+      amount: Number(contribution.amount),
+      date: contribution.contributionDate,
+      note: contribution.note,
+      category: null,
+      goal: contribution.goal,
     }));
 
     // 7. Combine transactions
     const transactions = [
       ...incomeTransactions,
       ...expenseTransactions,
+      ...savingTransactions,
     ];
 
     // 8. Sort newest first

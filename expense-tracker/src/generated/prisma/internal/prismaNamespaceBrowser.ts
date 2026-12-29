@@ -56,7 +56,9 @@ export const ModelName = {
   Session: 'Session',
   Income: 'Income',
   Expense: 'Expense',
-  Category: 'Category'
+  Category: 'Category',
+  SavingGoal: 'SavingGoal',
+  SavingContribution: 'SavingContribution'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -151,6 +153,36 @@ export const CategoryScalarFieldEnum = {
 } as const
 
 export type CategoryScalarFieldEnum = (typeof CategoryScalarFieldEnum)[keyof typeof CategoryScalarFieldEnum]
+
+
+export const SavingGoalScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  name: 'name',
+  description: 'description',
+  targetAmount: 'targetAmount',
+  targetDate: 'targetDate',
+  category: 'category',
+  icon: 'icon',
+  status: 'status',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SavingGoalScalarFieldEnum = (typeof SavingGoalScalarFieldEnum)[keyof typeof SavingGoalScalarFieldEnum]
+
+
+export const SavingContributionScalarFieldEnum = {
+  id: 'id',
+  goalId: 'goalId',
+  amount: 'amount',
+  note: 'note',
+  contributionDate: 'contributionDate',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type SavingContributionScalarFieldEnum = (typeof SavingContributionScalarFieldEnum)[keyof typeof SavingContributionScalarFieldEnum]
 
 
 export const SortOrder = {

@@ -71,3 +71,13 @@ export type Expense = Prisma.ExpenseModel
  * 
  */
 export type Category = Prisma.CategoryModel
+/**
+ * Model SavingGoal
+ * 
+ */
+export type SavingGoal = Prisma.SavingGoalModel
+/**
+ * Model SavingContribution
+ * 
+ */
+export type SavingContribution = Prisma.SavingContributionModel

@@ -1,18 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, PiggyBank } from "lucide-react";
 
 import DashboardLayout from "@/src/components/dashboard/DashboardLayout";
 
 type Transaction = {
     id: string;
-    type: "INCOME" | "EXPENSE";
+    type: "INCOME" | "EXPENSE" | "SAVINGS";
     amount: number;
     date: string;
     note: string | null;
     category?: {
         id: string;
+        name: string;
+    } | null;
+    goal?: {
         name: string;
     } | null;
 };
@@ -29,7 +32,7 @@ export default function HistoryPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [filter, setFilter] = useState<
-        "all" | "income" | "expense"
+        "all" | "income" | "expense" | "savings"
     >("all");
 
     async function fetchTransactions() {
@@ -116,6 +119,7 @@ export default function HistoryPage() {
                                 { label: "All", value: "all" },
                                 { label: "Income", value: "income" },
                                 { label: "Expense", value: "expense" },
+                                { label: "Savings", value: "savings" },
                             ].map((item) => (
                                 <button
                                     key={item.value}
@@ -126,6 +130,7 @@ export default function HistoryPage() {
                                             | "all"
                                             | "income"
                                             | "expense"
+                                            | "savings"
                                         )
                                     }
                                     className={`rounded-full px-4 py-2 text-sm font-medium transition ${filter === item.value
@@ -162,13 +167,14 @@ export default function HistoryPage() {
                             </p>
 
                             <p className="mt-1 text-sm text-[#6F6B63]">
-                                No income or expenses were recorded for this month.
+                                No income, expenses, or savings contributions were recorded for this month.
                             </p>
                         </div>
                     ) : (
                         <div className="space-y-3">
                             {filteredTransactions.map((transaction) => {
                                 const isIncome = transaction.type === "INCOME";
+                                const isSavings = transaction.type === "SAVINGS";
 
                                 return (
                                     <div
@@ -179,12 +185,18 @@ export default function HistoryPage() {
                                             <div
                                                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${isIncome
                                                     ? "bg-[#FFF1E4]"
-                                                    : "bg-[#FFE9E3]"
+                                                    : isSavings
+                                                        ? "bg-green-50"
+                                                        : "bg-[#FFE9E3]"
                                                     }`}
                                             >
                                                 {isIncome ? (
                                                     <ArrowDownLeft
                                                         className="h-4 w-4 text-[#FF8315]"
+                                                    />
+                                                ) : isSavings ? (
+                                                    <PiggyBank
+                                                        className="h-4 w-4 text-green-600"
                                                     />
                                                 ) : (
                                                     <ArrowUpRight
@@ -197,8 +209,9 @@ export default function HistoryPage() {
                                                 <p className="font-medium text-black">
                                                     {isIncome
                                                         ? transaction.note || "Income"
-                                                        : transaction.category?.name ||
-                                                        "Expense"}
+                                                        : isSavings
+                                                            ? transaction.goal?.name || "Savings"
+                                                            : transaction.category?.name || "Expense"}
                                                 </p>
 
                                                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#777269]">
@@ -215,8 +228,16 @@ export default function HistoryPage() {
                                                         )}
                                                     </span>
 
-                                                    {transaction.note &&
-                                                        !isIncome && (
+                                                    <span className={`rounded-full px-2 py-0.5 ${isIncome
+                                                        ? "bg-[#FFF1E4] text-[#D95F00]"
+                                                        : isSavings
+                                                            ? "bg-green-50 text-green-700"
+                                                            : "bg-[#FFE9E3] text-[#FF3B0A]"
+                                                        }`}>
+                                                        {isIncome ? "Income" : isSavings ? "Savings" : "Expense"}
+                                                    </span>
+
+                                                    {transaction.note && !isIncome && (
                                                             <>
                                                                 <span>•</span>
 
@@ -232,7 +253,9 @@ export default function HistoryPage() {
                                         <p
                                             className={`ml-4 shrink-0 font-semibold ${isIncome
                                                 ? "text-[#FF8315]"
-                                                : "text-[#FF3B0A]"
+                                                : isSavings
+                                                    ? "text-green-600"
+                                                    : "text-[#FF3B0A]"
                                                 }`}
                                         >
                                             {isIncome ? "+" : "-"}₹

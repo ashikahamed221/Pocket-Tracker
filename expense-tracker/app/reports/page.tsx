@@ -5,6 +5,7 @@ import {
     ArrowUpRight,
     FileSpreadsheet,
     PiggyBank,
+    WalletCards,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -43,6 +44,7 @@ type ReportData = {
         income: number;
         expenses: number;
         savings: number;
+        availableBalance: number;
     };
 
     dailySummary: {
@@ -50,6 +52,7 @@ type ReportData = {
         income: number;
         expenses: number;
         savings: number;
+        availableBalance: number;
     }[];
 
 
@@ -174,12 +177,7 @@ export default function ReportsPage() {
 
 
 
-    const totalExpenses =
-        reportData?.expensesByCategory?.reduce(
-            (total, category) =>
-                total + Number(category.amount),
-            0
-        ) ?? 0;
+    const totalExpenses = reportData?.summary.expenses ?? 0;
 
 
 
@@ -201,6 +199,10 @@ export default function ReportsPage() {
                 Metric: "Savings",
                 Amount: reportData.summary.savings,
             },
+            {
+                Metric: "Available Balance",
+                Amount: reportData.summary.availableBalance,
+            },
         ];
 
         const categoryData = reportData.expensesByCategory.map(
@@ -216,6 +218,7 @@ export default function ReportsPage() {
                 Income: Number(day.income),
                 Expenses: Number(day.expenses),
                 Savings: Number(day.savings),
+                "Available Balance": Number(day.availableBalance),
             })
         );
 
@@ -395,7 +398,7 @@ export default function ReportsPage() {
                     </div>
 
                     {/* Summary Cards */}
-                    <div className="mt-6 grid gap-4 md:grid-cols-3">
+                    <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
 
                         {/* Income */}
                         <div className="rounded-3xl border border-[#DDD9CF] bg-white p-6 shadow-sm">
@@ -448,7 +451,7 @@ export default function ReportsPage() {
                             <div className="flex items-start justify-between">
                                 <div>
                                     <p className="text-sm font-medium text-[#6F6B63]">
-                                        REMAINING BALANCE
+                                        TOTAL SAVINGS
                                     </p>
 
                                     <p className="mt-3 text-3xl font-semibold text-black">
@@ -465,9 +468,32 @@ export default function ReportsPage() {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Available Balance */}
+                        <div className="rounded-3xl border border-[#DDD9CF] bg-white p-6 shadow-sm">
+                            <div className="flex items-start justify-between">
+                                <div>
+                                    <p className="text-sm font-medium text-[#6F6B63]">
+                                        AVAILABLE BALANCE
+                                    </p>
+
+                                    <p className="mt-3 text-3xl font-semibold text-black">
+                                        {loading
+                                            ? "..."
+                                            : `₹${Number(
+                                                reportData?.summary.availableBalance ?? 0
+                                            ).toLocaleString("en-IN")}`}
+                                    </p>
+                                </div>
+
+                                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E9E6DE]">
+                                    <WalletCards className="h-5 w-5 text-[#6F6B63]" />
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    {/* Charts - Coming Next */}
+                    {/* Financial Reports */}
                     <div className="mt-6 grid gap-5 lg:grid-cols-2">
 
                         <div className="rounded-3xl border border-[#DDD9CF] bg-white p-6 shadow-sm">
@@ -615,6 +641,51 @@ export default function ReportsPage() {
                             </div>
                         </div>
 
+                    </div>
+
+                    <div className="mt-6 rounded-3xl border border-[#DDD9CF] bg-white p-6 shadow-sm">
+                        <h2 className="text-lg font-semibold text-black">
+                            Income, expenses and savings by day
+                        </h2>
+
+                        <div className="mt-6 h-[360px]">
+                            {reportData?.dailySummary?.length ? (
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart
+                                        data={reportData.dailySummary}
+                                        margin={{ top: 8, right: 16, left: 8, bottom: 8 }}
+                                    >
+                                        <CartesianGrid strokeDasharray="3 3" />
+                                        <XAxis
+                                            dataKey="date"
+                                            tickFormatter={(date: string) => date.slice(8)}
+                                            interval="preserveStartEnd"
+                                        />
+                                        <YAxis
+                                            tickFormatter={(value) =>
+                                                `₹${Number(value).toLocaleString("en-IN")}`
+                                            }
+                                        />
+                                        <Tooltip
+                                            labelFormatter={(date) => String(date)}
+                                            formatter={(value) =>
+                                                `₹${Number(value).toLocaleString("en-IN")}`
+                                            }
+                                        />
+                                        <Legend />
+                                        <Bar dataKey="income" name="Income" fill="#009B68" />
+                                        <Bar dataKey="expenses" name="Expenses" fill="#FF3B0A" />
+                                        <Bar dataKey="savings" name="Savings" fill="#FF8315" />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            ) : (
+                                <div className="flex h-full items-center justify-center">
+                                    <p className="text-sm text-[#6F6B63]">
+                                        No financial activity for this date range.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             </main>

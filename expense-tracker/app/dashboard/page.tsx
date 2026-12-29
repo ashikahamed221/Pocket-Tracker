@@ -36,12 +36,14 @@ type DashboardData = {
         income: number;
         expenses: number;
         savings: number;
+        availableBalance: number;
     };
 
     today: {
         income: number;
         expenses: number;
         savings: number;
+        availableBalance: number;
     } | null;
 
     dailySummary: {
@@ -49,6 +51,7 @@ type DashboardData = {
         income: number;
         expenses: number;
         savings: number;
+        availableBalance: number;
     }[];
 
     last7Days: {
@@ -64,12 +67,15 @@ type DashboardData = {
 
 type Transaction = {
     id: string;
-    type: "INCOME" | "EXPENSE";
+    type: "INCOME" | "EXPENSE" | "SAVINGS";
     amount: number;
     date: string;
     note: string | null;
     category: {
         id: string;
+        name: string;
+    } | null;
+    goal: {
         name: string;
     } | null;
 };
@@ -404,7 +410,7 @@ export default function DashboardPage() {
                             <div className="flex items-start justify-between">
                                 <div>
                                     <p className="text-sm font-medium uppercase tracking-wide text-[#6F6B63]">
-                                        Remaining Balance
+                                        Total Savings
                                     </p>
 
                                     <h2 className="mt-7 text-2xl font-semibold text-black">
@@ -424,34 +430,23 @@ export default function DashboardPage() {
                             </div>
                         </div>
 
-                        {/* Today */}
+                        {/* Available Balance */}
                         <div className="rounded-2xl border border-[#DDD9CF] bg-white p-6 shadow-sm">
                             <div className="flex items-start justify-between">
                                 <div>
                                     <p className="text-sm font-medium uppercase tracking-wide text-[#6F6B63]">
-                                        Today income
+                                        Available Balance
                                     </p>
 
                                     <h2 className="mt-7 text-2xl font-semibold text-black">
-                                        {data.today
-                                            ? formatCurrency(data.today.income)
-                                            : "—"}
+                                        {formatCurrency(
+                                            data.summary.availableBalance
+                                        )}
                                     </h2>
 
                                     <p className="mt-2 text-sm text-[#777269]">
-                                        {data.today
-                                            ? `+${formatCurrency(data.today.income)} in`
-                                            : "Not applicable"}
+                                        This month
                                     </p>
-
-                                    {/* <p className="mt-2 text-sm text-[#777269]">
-                                        +
-                                        {formatCurrency(
-                                            data.today?.income ??
-                                            0
-                                        )}{" "}
-                                        in
-                                    </p> */}
                                 </div>
 
                                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#E9E6DE]">
@@ -684,6 +679,9 @@ export default function DashboardPage() {
                                         const isIncome =
                                             transaction.type ===
                                             "INCOME";
+                                        const isSavings =
+                                            transaction.type ===
+                                            "SAVINGS";
 
                                         return (
                                             <div
@@ -696,11 +694,15 @@ export default function DashboardPage() {
                                                     <div
                                                         className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${isIncome
                                                             ? "bg-[#FFF0E5]"
-                                                            : "bg-[#FFE9E3]"
+                                                            : isSavings
+                                                                ? "bg-green-50"
+                                                                : "bg-[#FFE9E3]"
                                                             }`}
                                                     >
                                                         {isIncome ? (
                                                             <ArrowDownLeft className="h-5 w-5 text-[#FF8315]" />
+                                                        ) : isSavings ? (
+                                                            <PiggyBank className="h-5 w-5 text-green-600" />
                                                         ) : (
                                                             <ArrowUpRight className="h-5 w-5 text-[#FF3B0A]" />
                                                         )}
@@ -708,23 +710,26 @@ export default function DashboardPage() {
 
                                                     <div className="min-w-0">
                                                         <p className="truncate font-medium text-black">
-                                                            {transaction.note ||
-                                                                (isIncome
-                                                                    ? "Income"
-                                                                    : "Expense")}
+                                                            {isSavings
+                                                                ? transaction.goal?.name || "Savings"
+                                                                : transaction.note ||
+                                                                    (isIncome
+                                                                        ? "Income"
+                                                                        : "Expense")}
                                                         </p>
 
                                                         <p className="mt-1 truncate text-sm text-[#777269]">
-                                                            {transaction
-                                                                .category
-                                                                ?.name ||
-                                                                (isIncome
-                                                                    ? "Income"
-                                                                    : "Expense")}{" "}
+                                                            {isSavings
+                                                                ? "Savings"
+                                                                : transaction.category?.name ||
+                                                                    (isIncome ? "Income" : "Expense")}{" "}
                                                             ·{" "}
                                                             {formatDate(
                                                                 transaction.date
                                                             )}
+                                                            {isSavings && transaction.note
+                                                                ? ` · ${transaction.note}`
+                                                                : ""}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -732,12 +737,12 @@ export default function DashboardPage() {
                                                 <p
                                                     className={`ml-4 shrink-0 font-semibold ${isIncome
                                                         ? "text-[#FF8315]"
-                                                        : "text-[#FF3B0A]"
+                                                        : isSavings
+                                                            ? "text-green-600"
+                                                            : "text-[#FF3B0A]"
                                                         }`}
                                                 >
-                                                    {isIncome
-                                                        ? "+"
-                                                        : "-"}
+                                                    {isIncome ? "+" : "-"}
                                                     {formatCurrency(
                                                         transaction.amount
                                                     )}
